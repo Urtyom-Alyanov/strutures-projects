@@ -26,8 +26,11 @@ internal static class SortsSearchTasksRunner
         AlgorithmBenchmark.RunSorting("BubbleSort", array, new BubbleSort(), results, size);
         AlgorithmBenchmark.RunSorting("InsertionSort", array, new InsertionSort(), results, size);
         AlgorithmBenchmark.RunSorting("SelectionSort", array, new SelectionSort(), results, size);
+        AlgorithmBenchmark.RunSorting("CocktailSort", array, new CocktailSort(), results, size);
+        AlgorithmBenchmark.RunSorting("ShellSort", array, new ShellSort(), results, size);
         AlgorithmBenchmark.RunSorting("MergeSort", array, new MergeSort(), results, size);
         AlgorithmBenchmark.RunSorting("QuickSort", array, new QuickSort(), results, size);
+        AlgorithmBenchmark.RunSorting("HeapSort", array, new HeapSort(), results, size);
 
         int[] sortedArray = (int[])array.Clone();
         Array.Sort(sortedArray);
@@ -36,5 +39,7 @@ internal static class SortsSearchTasksRunner
         int target = sortedArray[sortedArray.Length / 2];
         AlgorithmBenchmark.RunSearching("LinearSearch", new LinearSearch(sortedArray), target, results, size);
         AlgorithmBenchmark.RunSearching("BinarySearch", new BinarySearch(sortedArray), target, results, size);
+        AlgorithmBenchmark.RunSearching("JumpSearch", new JumpSearch(sortedArray), target, results, size);
+        AlgorithmBenchmark.RunSearching("InterpolationSearch", new InterpolationSearch(sortedArray), target, results, size);
     }
 }

@@ -154,6 +154,46 @@ public sealed class BigInteger : IComparable<BigInteger>, IEquatable<BigInteger>
         return new BigInteger(left._sign * right._sign, digits);
     }
 
+    public static BigInteger operator /(BigInteger left, BigInteger right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        return DivRem(left, right, out _);
+    }
+
+    public static BigInteger operator %(BigInteger left, BigInteger right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        DivRem(left, right, out BigInteger remainder);
+        return remainder;
+    }
+
+    public static BigInteger DivRem(BigInteger dividend, BigInteger divisor, out BigInteger remainder)
+    {
+        ArgumentNullException.ThrowIfNull(dividend);
+        ArgumentNullException.ThrowIfNull(divisor);
+
+        if (divisor.IsZero)
+            throw new DivideByZeroException("Деление на ноль.");
+
+        if (dividend.IsZero)
+        {
+            remainder = Zero;
+            return Zero;
+        }
+
+        DivideMagnitudes(dividend._digits, divisor._digits, out List<uint> quotientDigits, out List<uint> remainderDigits);
+        remainder = new BigInteger(dividend._sign, remainderDigits);
+        return new BigInteger(dividend._sign * divisor._sign, quotientDigits);
+    }
+
+    public static BigInteger Abs(BigInteger value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.IsZero ? Zero : new BigInteger(1, new List<uint>(value._digits));
+    }
+
     public int CompareTo(BigInteger? other)
     {
         if (other is null)
@@ -322,6 +362,152 @@ public sealed class BigInteger : IComparable<BigInteger>, IEquatable<BigInteger>
         }
 
         return result;
+    }
+
+    private static void DivideMagnitudes(
+        IReadOnlyList<uint> dividend,
+        IReadOnlyList<uint> divisor,
+        out List<uint> quotient,
+        out List<uint> remainder)
+    {
+        int m = dividend.Count;
+        int n = divisor.Count;
+
+        if (m == 0)
+        {
+            quotient = [];
+            remainder = [];
+            return;
+        }
+
+        if (n == 0)
+            throw new DivideByZeroException("Деление на ноль.");
+
+        if (m < n || CompareMagnitude(dividend, divisor) < 0)
+        {
+            quotient = [];
+            remainder = new List<uint>(dividend);
+            return;
+        }
+
+        if (n == 1)
+        {
+            uint single = divisor[0];
+            uint[] singleQuotient = new uint[m];
+            ulong carry = 0;
+
+            for (int i = m - 1; i >= 0; i--)
+            {
+                ulong current = carry * Base + dividend[i];
+                singleQuotient[i] = (uint)(current / single);
+                carry = current % single;
+            }
+
+            quotient = new List<uint>(singleQuotient);
+            remainder = carry == 0 ? [] : [(uint)carry];
+            return;
+        }
+
+        uint normalization = (uint)(Base / ((ulong)divisor[n - 1] + 1));
+        uint[] u = new uint[m + 1];
+        ulong normalizeCarry = 0;
+
+        for (int i = 0; i < m; i++)
+        {
+            ulong current = (ulong)dividend[i] * normalization + normalizeCarry;
+            u[i] = (uint)(current % Base);
+            normalizeCarry = current / Base;
+        }
+
+        u[m] = (uint)normalizeCarry;
+
+        uint[] v = new uint[n];
+        normalizeCarry = 0;
+
+        for (int i = 0; i < n; i++)
+        {
+            ulong current = (ulong)divisor[i] * normalization + normalizeCarry;
+            v[i] = (uint)(current % Base);
+            normalizeCarry = current / Base;
+        }
+
+        uint[] quotientDigits = new uint[m - n + 1];
+        ulong topDivisor = v[n - 1];
+        ulong nextDivisor = v[n - 2];
+
+        for (int j = m - n; j >= 0; j--)
+        {
+            ulong numerator = (ulong)u[j + n] * Base + u[j + n - 1];
+            ulong qhat = numerator / topDivisor;
+            ulong rhat = numerator % topDivisor;
+
+            while (qhat >= Base || qhat * nextDivisor > rhat * Base + u[j + n - 2])
+            {
+                qhat--;
+                rhat += topDivisor;
+
+                if (rhat >= Base)
+                    break;
+            }
+
+            ulong multiplyCarry = 0;
+            long borrow = 0;
+
+            for (int i = 0; i < n; i++)
+            {
+                ulong product = qhat * v[i] + multiplyCarry;
+                multiplyCarry = product / Base;
+                long difference = (long)u[j + i] - (long)(product % Base) - borrow;
+                borrow = difference < 0 ? 1 : 0;
+
+                if (difference < 0)
+                    difference += Base;
+
+                u[j + i] = (uint)difference;
+            }
+
+            long top = (long)u[j + n] - (long)multiplyCarry - borrow;
+
+            if (top < 0)
+            {
+                u[j + n] = (uint)(top + Base);
+                long addCarry = 0;
+
+                for (int i = 0; i < n; i++)
+                {
+                    long sum = (long)u[j + i] + v[i] + addCarry;
+                    addCarry = sum >= Base ? 1 : 0;
+
+                    if (sum >= Base)
+                        sum -= Base;
+
+                    u[j + i] = (uint)sum;
+                }
+
+                u[j + n] = (uint)(u[j + n] + addCarry);
+                qhat--;
+            }
+            else
+            {
+                u[j + n] = (uint)top;
+            }
+
+            quotientDigits[j] = (uint)qhat;
+        }
+
+        quotient = new List<uint>(quotientDigits);
+
+        uint[] remainderDigits = new uint[n];
+        ulong denormalizeCarry = 0;
+
+        for (int i = n - 1; i >= 0; i--)
+        {
+            ulong current = denormalizeCarry * Base + u[i];
+            remainderDigits[i] = (uint)(current / normalization);
+            denormalizeCarry = current % normalization;
+        }
+
+        remainder = new List<uint>(remainderDigits);
     }
 
     private static int CompareMagnitude(IReadOnlyList<uint> left, IReadOnlyList<uint> right)

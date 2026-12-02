@@ -179,6 +179,81 @@ public class SparseMatrixLinked(uint Rows, uint Cols)
         return y;
     }
     
+    public static SparseMatrixLinked operator +(SparseMatrixLinked left, SparseMatrixLinked right) =>
+        Zip(left, right, static (a, b) => a + b);
+
+    public static SparseMatrixLinked operator -(SparseMatrixLinked left, SparseMatrixLinked right) =>
+        Zip(left, right, static (a, b) => a - b);
+
+    public static SparseMatrixLinked operator -(SparseMatrixLinked value) => Zip(value, value, static (a, _) => -a);
+
+    public static SparseMatrixLinked operator *(SparseMatrixLinked value, double scalar) =>
+        Map(value, item => item * scalar);
+
+    public static SparseMatrixLinked operator *(double scalar, SparseMatrixLinked value) => value * scalar;
+
+    public SparseMatrixLinked Transpose()
+    {
+        double[,] dense = ToDense();
+        int rows = dense.GetLength(1);
+        int cols = dense.GetLength(0);
+        double[,] transposed = new double[rows, cols];
+
+        for (int i = 0; i < cols; i++)
+        {
+            for (int j = 0; j < rows; j++)
+                transposed[j, i] = dense[i, j];
+        }
+
+        return FromDense(transposed);
+    }
+
+    private static SparseMatrixLinked Zip(
+        SparseMatrixLinked left,
+        SparseMatrixLinked right,
+        Func<double, double, double> operation)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+
+        double[,] leftDense = left.ToDense();
+        double[,] rightDense = right.ToDense();
+
+        if (leftDense.GetLength(0) != rightDense.GetLength(0) ||
+            leftDense.GetLength(1) != rightDense.GetLength(1))
+            throw new ArgumentException("Размерности матриц должны совпадать.");
+
+        int rows = leftDense.GetLength(0);
+        int cols = leftDense.GetLength(1);
+        double[,] result = new double[rows, cols];
+
+        for (int i = 0; i < rows; i++)
+        {
+            for (int j = 0; j < cols; j++)
+                result[i, j] = operation(leftDense[i, j], rightDense[i, j]);
+        }
+
+        return FromDense(result);
+    }
+
+    private static SparseMatrixLinked Map(SparseMatrixLinked value, Func<double, double> operation)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+
+        double[,] dense = value.ToDense();
+        int rows = dense.GetLength(0);
+        int cols = dense.GetLength(1);
+        double[,] result = new double[rows, cols];
+
+        for (int i = 0; i < rows; i++)
+        {
+            for (int j = 0; j < cols; j++)
+                result[i, j] = operation(dense[i, j]);
+        }
+
+        return FromDense(result);
+    }
+
     /// <summary>
     /// Преобразует матрицу в "плотную"
     /// </summary>

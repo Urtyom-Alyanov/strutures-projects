@@ -210,6 +210,85 @@ public sealed class SinglyLinkedList<T> : IEnumerable<T>
         _head = previous;
     }
 
+    public int Duplicate(T value)
+    {
+        EqualityComparer<T> comparer = EqualityComparer<T>.Default;
+        Node? current = _head;
+        int inserted = 0;
+
+        while (current is not null)
+        {
+            if (comparer.Equals(current.Value, value))
+            {
+                Node copy = new(current.Value) { Next = current.Next };
+                current.Next = copy;
+
+                if (ReferenceEquals(current, _tail))
+                    _tail = copy;
+
+                Count++;
+                inserted++;
+                current = copy.Next;
+            }
+            else
+            {
+                current = current.Next;
+            }
+        }
+
+        return inserted;
+    }
+
+    public void Merge(SinglyLinkedList<T> other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        foreach (T value in other)
+            AddLast(value);
+    }
+
+    public (SinglyLinkedList<T> Left, SinglyLinkedList<T> Right) SplitAt(int index)
+    {
+        if (index < 0 || index > Count)
+            throw new ArgumentOutOfRangeException(nameof(index), $"Индекс {index} выходит за границы списка длиной {Count}.");
+
+        SinglyLinkedList<T> left = new();
+        SinglyLinkedList<T> right = new();
+        Node? current = _head;
+
+        for (int i = 0; i < Count; i++)
+        {
+            if (current is not null)
+            {
+                if (i < index)
+                    left.AddLast(current.Value);
+                else
+                    right.AddLast(current.Value);
+
+                current = current.Next;
+            }
+        }
+
+        return (left, right);
+    }
+
+    public int CountEqualAdjacentPairs()
+    {
+        EqualityComparer<T> comparer = EqualityComparer<T>.Default;
+        Node? current = _head;
+        int pairs = 0;
+
+        while (current?.Next is not null)
+        {
+            if (comparer.Equals(current.Value, current.Next.Value))
+                pairs++;
+
+            current = current.Next;
+        }
+
+        return pairs;
+    }
+
     public void Clear()
     {
         _head = null;

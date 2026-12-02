@@ -10,7 +10,13 @@ public class SearchEngine
     private Dictionary<string, uint> _vocabulary = new();
     private double[] _idf = Array.Empty<double>();
     
-    public SparseMatrix DocumentMatrix { get; private set; }
+    public SparseMatrix DocumentMatrix { get; private set; } = null!;
+
+    public int VocabularySize => _vocabulary.Count;
+
+    public int DocumentCount => DocumentMatrix?.Rows is uint rows ? (int)rows : 0;
+
+    public uint NonZeroCount => DocumentMatrix?.NonZeros ?? 0;
 
     /// <summary>
     /// Обучает векторизатор на документах
@@ -110,22 +116,29 @@ public class SearchEngine
     public List<(int DocIndex, double Score)> RankDocuments(string rawQuery)
     {
         var queryTokens = TextProcessor.TokenizeAndNormalize(rawQuery);
-        var queryVector = new double[_vocabulary.Count];
+        var termCounts = new Dictionary<uint, double>();
 
         foreach (var token in queryTokens)
         {
             if (_vocabulary.TryGetValue(token, out uint col))
             {
-                queryVector[col] += 1.0 / queryTokens.Count;
+                termCounts.TryAdd(col, 0);
+                termCounts[col] += 1.0;
             }
         }
 
-        double[] scores = DocumentMatrix.Multiply(queryVector);
+        SparseVector queryVector = new((uint)_vocabulary.Count);
 
-        var ranked = scores.Select((score, index) => (DocIndex: index, Score: score))
+        foreach ((uint col, double count) in termCounts)
+            queryVector[col] = (count / queryTokens.Count) * _idf[col];
+
+        var scores = new double[DocumentMatrix.Rows];
+
+        for (uint row = 0; row < DocumentMatrix.Rows; row++)
+            scores[row] = queryVector.CosineSimilarity(DocumentMatrix.GetRow(row));
+
+        return scores.Select((score, index) => (DocIndex: index, Score: score))
             .OrderByDescending(x => x.Score)
             .ToList();
-
-        return ranked;
     }
 }

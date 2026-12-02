@@ -168,6 +168,63 @@ public sealed class DoublyLinkedList<T> : IEnumerable<T>
         (_head, _tail) = (_tail, _head);
     }
 
+    public int Duplicate(T value)
+    {
+        EqualityComparer<T> comparer = EqualityComparer<T>.Default;
+        Node? current = _head;
+        int inserted = 0;
+
+        while (current is not null)
+        {
+            if (comparer.Equals(current.Value, value))
+            {
+                Node? next = current.Next;
+                Node copy = new(current.Value) { Previous = current, Next = next };
+                current.Next = copy;
+
+                if (next is null)
+                    _tail = copy;
+                else
+                    next.Previous = copy;
+
+                Count++;
+                inserted++;
+                current = next;
+            }
+            else
+            {
+                current = current.Next;
+            }
+        }
+
+        return inserted;
+    }
+
+    public void Merge(DoublyLinkedList<T> other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        foreach (T value in other)
+            AddLast(value);
+    }
+
+    public int CountEqualAdjacentPairs()
+    {
+        EqualityComparer<T> comparer = EqualityComparer<T>.Default;
+        Node? current = _head;
+        int pairs = 0;
+
+        while (current?.Next is not null)
+        {
+            if (comparer.Equals(current.Value, current.Next.Value))
+                pairs++;
+
+            current = current.Next;
+        }
+
+        return pairs;
+    }
+
     public void Clear()
     {
         _head = null;

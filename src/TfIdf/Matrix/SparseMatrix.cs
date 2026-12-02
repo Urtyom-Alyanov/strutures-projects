@@ -104,6 +104,87 @@ public class SparseMatrix
         return new SparseMatrix(csrValues, csrCols, rowPtr, coo.Rows, coo.Cols);
     }
     
+    public static SparseMatrix operator +(SparseMatrix left, SparseMatrix right) =>
+        Combine(left, right, static (a, b) => a + b);
+
+    public static SparseMatrix operator -(SparseMatrix left, SparseMatrix right) =>
+        Combine(left, right, static (a, b) => a - b);
+
+    public static SparseMatrix operator -(SparseMatrix value) => Scale(value, -1.0);
+
+    public static SparseMatrix operator *(SparseMatrix value, double scalar) => Scale(value, scalar);
+
+    public static SparseMatrix operator *(double scalar, SparseMatrix value) => Scale(value, scalar);
+
+    public static SparseMatrix operator *(SparseMatrix left, SparseMatrix right) => Multiply(left, right);
+
+    /// <summary>
+    /// Транспонирование разреженной матрицы
+    /// </summary>
+    /// <returns>Транспонированная матрица</returns>
+    public SparseMatrix Transpose()
+    {
+        uint[] columnCounts = new uint[Cols];
+
+        foreach (uint column in ColIndices)
+            columnCounts[column]++;
+
+        uint[] rowPtr = new uint[Cols + 1];
+
+        for (uint i = 0; i < Cols; i++)
+            rowPtr[i + 1] = rowPtr[i] + columnCounts[i];
+
+        uint[] next = (uint[])rowPtr.Clone();
+        double[] values = new double[Values.Length];
+        uint[] colIndices = new uint[Values.Length];
+
+        for (uint row = 0; row < Rows; row++)
+        {
+            for (uint i = RowPtr[row]; i < RowPtr[row + 1]; i++)
+            {
+                uint column = ColIndices[i];
+                uint position = next[column]++;
+                values[position] = Values[i];
+                colIndices[position] = row;
+            }
+        }
+
+        return new SparseMatrix(values, colIndices, rowPtr, Cols, Rows);
+    }
+
+    public static SparseMatrix Multiply(SparseMatrix left, SparseMatrix right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+
+        if (left.Cols != right.Rows)
+            throw new ArgumentException(
+                $"Число столбцов левой матрицы ({left.Cols}) должно совпадать с числом строк правой ({right.Rows}).");
+
+        List<(uint Row, uint Col, double Value)> entries = [];
+
+        for (uint row = 0; row < left.Rows; row++)
+        {
+            Dictionary<uint, double> accumulator = [];
+
+            for (uint i = left.RowPtr[row]; i < left.RowPtr[row + 1]; i++)
+            {
+                uint shared = left.ColIndices[i];
+
+                for (uint j = right.RowPtr[shared]; j < right.RowPtr[shared + 1]; j++)
+                {
+                    uint column = right.ColIndices[j];
+                    accumulator[column] = accumulator.GetValueOrDefault(column) + left.Values[i] * right.Values[j];
+                }
+            }
+
+            foreach ((uint column, double value) in accumulator)
+                entries.Add((row, column, value));
+        }
+
+        return Build(left.Rows, right.Cols, entries);
+    }
+
     /// <summary>
     /// Доступ к элементу матрицы по индексам <paramref name="row"/> и <paramref name="col"/>
     /// </summary>
@@ -118,7 +199,7 @@ public class SparseMatrix
                 throw new IndexOutOfRangeException("Индекс за пределами матрицы.");
 
             uint start = RowPtr[row];
-            uint end = RowPtr[col + 1];
+            uint end = RowPtr[row + 1];
 
             for (uint i = start; i < end; i++)
             {
@@ -157,6 +238,26 @@ public class SparseMatrix
     }
     
     /// <summary>
+    /// Возвращает строку матрицы как разреженный вектор
+    /// </summary>
+    /// <param name="row">Индекс строки</param>
+    /// <returns>Разреженный вектор</returns>
+    public SparseVector GetRow(uint row)
+    {
+        if (row >= Rows)
+            throw new IndexOutOfRangeException("Индекс строки за пределами матрицы.");
+
+        SparseVector result = new(Cols);
+        uint start = RowPtr[row];
+        uint end = RowPtr[row + 1];
+
+        for (uint i = start; i < end; i++)
+            result[ColIndices[i]] = Values[i];
+
+        return result;
+    }
+
+    /// <summary>
     /// Преобразует матрицу в "плотную"
     /// </summary>
     /// <returns>Плотный формат матрицы</returns>
@@ -175,6 +276,84 @@ public class SparseMatrix
         return dense;
     }
     
+    private static SparseMatrix Combine(
+        SparseMatrix left,
+        SparseMatrix right,
+        Func<double, double, double> operation)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+
+        if (left.Rows != right.Rows || left.Cols != right.Cols)
+            throw new ArgumentException("Размерности матриц должны совпадать.");
+
+        Dictionary<(uint Row, uint Col), double> accumulator = [];
+
+        for (uint row = 0; row < left.Rows; row++)
+        {
+            for (uint i = left.RowPtr[row]; i < left.RowPtr[row + 1]; i++)
+            {
+                var key = (row, left.ColIndices[i]);
+                accumulator[key] = operation(left.Values[i], accumulator.GetValueOrDefault(key));
+            }
+        }
+
+        for (uint row = 0; row < right.Rows; row++)
+        {
+            for (uint i = right.RowPtr[row]; i < right.RowPtr[row + 1]; i++)
+            {
+                var key = (row, right.ColIndices[i]);
+                accumulator[key] = operation(accumulator.GetValueOrDefault(key), right.Values[i]);
+            }
+        }
+
+        List<(uint Row, uint Col, double Value)> entries =
+            accumulator.Select(item => (item.Key.Row, item.Key.Col, item.Value)).ToList();
+
+        return Build(left.Rows, left.Cols, entries);
+    }
+
+    private static SparseMatrix Scale(SparseMatrix value, double scalar)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        double[] values = new double[value.Values.Length];
+
+        for (int i = 0; i < values.Length; i++)
+            values[i] = value.Values[i] * scalar;
+
+        return new SparseMatrix(values, (uint[])value.ColIndices.Clone(), (uint[])value.RowPtr.Clone(), value.Rows, value.Cols);
+    }
+
+    private static SparseMatrix Build(
+        uint rows,
+        uint cols,
+        IEnumerable<(uint Row, uint Col, double Value)> entries)
+    {
+        const double epsilon = 1e-12;
+
+        List<(uint Row, uint Col, double Value)> sorted = entries
+            .Where(entry => Math.Abs(entry.Value) >= epsilon)
+            .OrderBy(entry => entry.Row)
+            .ThenBy(entry => entry.Col)
+            .ToList();
+
+        double[] values = new double[sorted.Count];
+        uint[] colIndices = new uint[sorted.Count];
+        uint[] rowPtr = new uint[rows + 1];
+
+        for (int i = 0; i < sorted.Count; i++)
+        {
+            values[i] = sorted[i].Value;
+            colIndices[i] = sorted[i].Col;
+            rowPtr[sorted[i].Row + 1]++;
+        }
+
+        for (uint i = 0; i < rows; i++)
+            rowPtr[i + 1] += rowPtr[i];
+
+        return new SparseMatrix(values, colIndices, rowPtr, rows, cols);
+    }
+
     public override string ToString()
     {
         return $"SparseMatrix (Rows: {Rows}, Cols: {Cols}, NNZ: {NonZeros})\n" +

@@ -75,6 +75,52 @@ public class SymmetricSparseMatrix
     /// <param name="x">Вектор</param>
     /// <returns>Результат умножения</returns>
     /// <exception cref="ArgumentException">Длина вектора <paramref name="x"/> должна совпадать с количеством столбцов матрицы.</exception>
+    public static SymmetricSparseMatrix operator +(SymmetricSparseMatrix left, SymmetricSparseMatrix right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+
+        if (left.Size != right.Size)
+            throw new ArgumentException("Размерности матриц должны совпадать.");
+
+        return new SymmetricSparseMatrix(left._sparseMatrix + right._sparseMatrix);
+    }
+
+    public static SymmetricSparseMatrix operator -(SymmetricSparseMatrix left, SymmetricSparseMatrix right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+
+        if (left.Size != right.Size)
+            throw new ArgumentException("Размерности матриц должны совпадать.");
+
+        return new SymmetricSparseMatrix(left._sparseMatrix - right._sparseMatrix);
+    }
+
+    public static SymmetricSparseMatrix operator -(SymmetricSparseMatrix value) =>
+        new(-value._sparseMatrix);
+
+    public static SymmetricSparseMatrix operator *(SymmetricSparseMatrix value, double scalar) =>
+        new(value._sparseMatrix * scalar);
+
+    public static SymmetricSparseMatrix operator *(double scalar, SymmetricSparseMatrix value) =>
+        value * scalar;
+
+    public static SparseMatrix operator *(SymmetricSparseMatrix left, SymmetricSparseMatrix right) =>
+        left.Multiply(right);
+
+    public SymmetricSparseMatrix Transpose() => this;
+
+    public SparseMatrix Multiply(SymmetricSparseMatrix other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        if (Size != other.Size)
+            throw new ArgumentException("Размерности матриц должны совпадать.");
+
+        return SparseMatrix.FromDense(ToDense()) * SparseMatrix.FromDense(other.ToDense());
+    }
+
     public double[] Multiply(double[] x)
     {
         if (x.Length != Size)
