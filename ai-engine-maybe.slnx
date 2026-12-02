@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/AiEngine.Native/AiEngine.Native.csproj" />
     <Project Path="src/ConsoleHumanInterface/ConsoleHumanInterface.csproj" />
+    <Project Path="src/DataStructures/DataStructures.csproj" />
     <Project Path="src/Queue/Queue.csproj" />
     <Project Path="src/Redactor/Redactor.csproj" />
     <Project Path="src/SortsAndSearch/SortsAndSearch.csproj" />
